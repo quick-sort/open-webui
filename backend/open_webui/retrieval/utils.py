@@ -331,17 +331,21 @@ class VectorSearchRetriever(BaseRetriever):
             collection_name=self.collection_name,
             vectors=[embedding],
             limit=self.top_k,
+            query_text=query,
         )
 
         return _search_result_to_documents(result)
 
 
-def query_doc(collection_name: str, query_embedding: list[float], k: int, user: UserModel = None):
+def query_doc(
+    collection_name: str, query_embedding: list[float], k: int, user: UserModel = None, query_text: str = None
+):
     log.debug('query_doc:doc %s', collection_name)
     result = get_vector_db_client().search(
         collection_name=collection_name,
         vectors=[query_embedding],
         limit=k,
+        query_text=query_text,
     )
 
     if result:
@@ -734,13 +738,14 @@ async def query_collection(
     last_error = None
     failed_collection_names = set()
 
-    def process_query_collection(collection_name, query_embedding):
+    def process_query_collection(collection_name, query_embedding, query_text=None):
         try:
             if collection_name:
                 result = query_doc(
                     collection_name=collection_name,
                     k=k,
                     query_embedding=query_embedding,
+                    query_text=query_text,
                 )
                 if result is not None:
                     return result.model_dump(), None, collection_name
@@ -761,8 +766,8 @@ async def query_collection(
 
     task_results = await asyncio.gather(
         *[
-            asyncio.to_thread(process_query_collection, collection_name, query_embedding)
-            for query_embedding in query_embeddings
+            asyncio.to_thread(process_query_collection, collection_name, query_embedding, query)
+            for query, query_embedding in zip(queries, query_embeddings)
             for collection_name in collection_names
         ]
     )
